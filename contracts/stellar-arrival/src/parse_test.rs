@@ -1,3 +1,4 @@
+#![allow(clippy::type_complexity)]
 extern crate std;
 
 use proptest::prelude::*;
@@ -197,4 +198,36 @@ proptest! {
             &bytes32(&env, MESSENGER),
         );
     }
+}
+
+/// The bytes `scripts/arrival/hook.mjs` builds, as asserted by `hook.test.mjs`.
+#[test]
+fn the_builder_vector_parses() {
+    let env = Env::default();
+    let adapter = "2022d56e0aba64516f6e62604d296232be864ffdfb84d58613e7423cace02b28";
+    let hex = [
+        "000000000000000000000000000000000000000000000000",
+        "00000000",
+        "00000038",
+        "4741355a53454a594233374a5243354156434941354d4f50345248544d33333558324b47583349484f4a4150",
+        "5035524533344b344b5a564e",
+        "00000001",
+        adapter,
+        "0000000000000000000000003b023380",
+        "000000000000000000000000000f4240",
+    ]
+    .concat();
+    let bytes = |h: &str| -> Vec<u8> {
+        (0..h.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&h[i..i + 2], 16).unwrap())
+            .collect()
+    };
+    let hook = parse_hook(&env, &Bytes::from_slice(&env, &bytes(&hex))).unwrap();
+    assert_eq!(hook.strkey, Bytes::from_slice(&env, G));
+    let action = hook.action.unwrap();
+    assert_eq!(action.kind, Kind::Deposit);
+    assert_eq!(action.adapter.to_array()[..], bytes(adapter)[..]);
+    assert_eq!(action.min_shares, 990_000_000);
+    assert_eq!(action.fee, 1_000_000);
 }

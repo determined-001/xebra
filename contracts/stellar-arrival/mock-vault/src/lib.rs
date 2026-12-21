@@ -52,7 +52,7 @@ impl MockVault {
         }
         token::Client::new(&env, &asset(&env)).transfer(
             &from,
-            &env.current_contract_address(),
+            env.current_contract_address(),
             &amount,
         );
         set_shares(

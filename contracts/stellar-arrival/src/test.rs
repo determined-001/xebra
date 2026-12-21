@@ -3,6 +3,8 @@
 //! No test mocks authorisation around `arrive`: after setup the environment enforces real auth, so
 //! the pull the contract authorises for its adapter, and the nested transfers below it, are checked
 //! by the host as they would be on chain.
+// Tables of closures read better here than named types.
+#![allow(clippy::type_complexity)]
 extern crate std;
 
 use proptest::prelude::*;
@@ -149,7 +151,7 @@ impl BadAdapter {
                 usdc.transfer(&from, &this, &amount);
                 usdc.transfer(&from, &this, &amount);
             }
-            Mode::SendsElsewhere => usdc.transfer(&from, &Address::generate(&env), &amount),
+            Mode::SendsElsewhere => usdc.transfer(&from, Address::generate(&env), &amount),
             Mode::ReturnsGarbage => {
                 usdc.transfer(&from, &this, &amount);
                 return String::from_str(&env, "not shares").into_val(&env);
