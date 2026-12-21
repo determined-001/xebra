@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { API_URL, CONTACT_EMAIL, SOURCE_URL, X_URL } from "../../lib/site";
 import { XebraWordmark } from "../brand/xebra-mark";
+import { LanguageSwitcher } from "./language-switcher";
 import { FooterGroupsOpener, ThemeSwitch } from "./theme-switch";
 
 /**
@@ -176,7 +177,10 @@ export function SiteFooter({
               Privacy
             </Link>
           </div>
-          <ThemeSwitch />
+          <div className="flex flex-wrap items-center gap-3">
+            <LanguageSwitcher />
+            <ThemeSwitch />
+          </div>
         </div>
       </div>
 
