@@ -19,6 +19,7 @@ soroban-sdk = { version = "27.0.6", features = ["hazmat-address"] }
 [dev-dependencies]
 soroban-sdk = { version = "27.0.6", features = ["testutils", "hazmat-address"] }
 proptest = "1"
+stellar-strkey = "0.0.16"
 xebra-arrival-adapter = { path = "adapter" }
 xebra-arrival-mock-vault = { path = "mock-vault" }
 

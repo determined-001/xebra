@@ -2,7 +2,12 @@ use soroban_sdk::{testutils::Address as _, token, vec, Address, Env};
 
 use crate::{MockVault, MockVaultClient};
 
-fn setup() -> (Env, MockVaultClient<'static>, token::Client<'static>, Address) {
+fn setup() -> (
+    Env,
+    MockVaultClient<'static>,
+    token::Client<'static>,
+    Address,
+) {
     let env = Env::default();
     env.mock_all_auths();
     let usdc = env

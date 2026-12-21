@@ -55,7 +55,11 @@ impl MockVault {
             &env.current_contract_address(),
             &amount,
         );
-        set_shares(&env, &from, Self::balance(env.clone(), from.clone()) + amount);
+        set_shares(
+            &env,
+            &from,
+            Self::balance(env.clone(), from.clone()) + amount,
+        );
         set_supply(&env, Self::total_supply(env.clone()) + amount);
         (vec![&env, amount], amount, None)
     }

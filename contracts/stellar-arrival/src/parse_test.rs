@@ -52,7 +52,10 @@ fn every_wrong_field_is_refused() {
         (|s| s.body_version = 2, Error::WrongVersion),
         (|s| s.recipient = [1; 32], Error::WrongRecipient),
         (|s| s.mint_recipient = [1; 32], Error::WrongMintRecipient),
-        (|s| s.destination_caller = [1; 32], Error::WrongDestinationCaller),
+        (
+            |s| s.destination_caller = [1; 32],
+            Error::WrongDestinationCaller,
+        ),
         (|s| s.destination_domain = 5, Error::WrongDestinationDomain),
     ];
     for (change, expected) in cases {
@@ -106,13 +109,13 @@ fn an_unreadable_action_keeps_the_beneficiary_and_drops_the_action() {
     let mut long = good.clone();
     long.push(0);
     let cases: [(u32, Vec<u8>); 7] = [
-        (0, Vec::new()),                                  // the plain forwarder hook
-        (0, good[..67].to_vec()),                         // one byte short
-        (0, long),                                        // one byte long
-        (1, good.clone()),                                // unknown version
-        (0, action_bytes(2, [9; 32], 1, 1)),              // unknown action
-        (0, action_bytes(1, [9; 32], 1, -1)),             // negative fee
-        (0, action_bytes(1, [9; 32], -1, 1)),             // negative min_shares
+        (0, Vec::new()),                      // the plain forwarder hook
+        (0, good[..67].to_vec()),             // one byte short
+        (0, long),                            // one byte long
+        (1, good.clone()),                    // unknown version
+        (0, action_bytes(2, [9; 32], 1, 1)),  // unknown action
+        (0, action_bytes(1, [9; 32], 1, -1)), // negative fee
+        (0, action_bytes(1, [9; 32], -1, 1)), // negative min_shares
     ];
     for (i, (version, tail)) in cases.iter().enumerate() {
         let hook = parse_hook(&env, &hook_with_tail(&env, *version, G, tail)).unwrap();
@@ -132,7 +135,11 @@ fn a_hook_without_a_beneficiary_is_refused() {
         hook_with_tail(&env, 0, G, &[]).slice(0..87), // declares 56, holds 55
     ];
     for (i, hook) in cases.iter().enumerate() {
-        assert_eq!(parse_hook(&env, hook).err(), Some(Error::BadHook), "case {i}");
+        assert_eq!(
+            parse_hook(&env, hook).err(),
+            Some(Error::BadHook),
+            "case {i}"
+        );
     }
 }
 
