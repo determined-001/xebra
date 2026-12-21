@@ -36,9 +36,18 @@ export function localeHref(path: string, locale: Locale = DEFAULT_LOCALE): strin
   return locale === DEFAULT_LOCALE ? clean : `/${locale}${clean}`;
 }
 
-/** Looks up a typed message key for `locale`, falling back to English when missing. */
-export function t(key: MessageKey, locale: Locale = DEFAULT_LOCALE): string {
-  return CATALOGS[locale]?.[key] ?? en[key];
+/**
+ * Looks up a typed message key for `locale`, falling back to English when missing. `{name}` in a
+ * message is replaced by `vars.name`, so a sentence is translated whole rather than glued together.
+ */
+export function t(
+  key: MessageKey,
+  locale: Locale = DEFAULT_LOCALE,
+  vars?: Record<string, string>,
+): string {
+  const message: string = CATALOGS[locale]?.[key] ?? en[key];
+  if (!vars) return message;
+  return message.replace(/\{(\w+)\}/g, (whole, name: string) => vars[name] ?? whole);
 }
 
 export type { MessageKey };

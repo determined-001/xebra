@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { t as msg } from "../../lib/i18n";
 import {
   MAX_MINE,
   MY_TRANSFERS_EVENT,
@@ -111,19 +112,19 @@ export function MyTransfers({
   return (
     <section className="xs-recent" aria-labelledby="recent-h">
       <div className="rh">
-        <h2 id="recent-h">Recent transfers</h2>
+        <h2 id="recent-h">{msg("recent.title")}</h2>
       </div>
       <div className="list">
         {senders.length === 0 ? (
           <div className="blank">
-            <p>Connect your wallet to see your transfers.</p>
+            <p>{msg("recent.connectPrompt")}</p>
             <button type="button" className="sm" onClick={onConnect}>
-              Connect wallet
+              {msg("recent.connect")}
             </button>
           </div>
         ) : rows.length === 0 ? (
           <div className="blank">
-            <p>No transfers yet. What you send shows up here.</p>
+            <p>{msg("recent.empty")}</p>
           </div>
         ) : (
           rows.map((t, i) =>
@@ -166,7 +167,7 @@ export function MyTransfers({
               setFocusIndex(firstNew);
             }}
           >
-            Show more ({allRows.length - shown} remaining)
+            {msg("recent.showMore", undefined, { count: String(allRows.length - shown) })}
           </button>
         </div>
       )}
@@ -184,12 +185,11 @@ function Row({ t, done, to }: { t: MyTransfer; done: boolean; to: string }) {
       </span>
       <span className="what">
         <b className="num">
-          <span>{t.amount ? `${t.amount} USDC` : "USDC"}</span> <span>to {to}</span>
+          <span>{t.amount ? msg("send.usdcAmount", undefined, { amount: t.amount }) : "USDC"}</span>{" "}
+          <span>{msg("recent.to", undefined, { name: to })}</span>
         </b>
         <small>
-          <span>
-            {name(t.from)} to {name(t.to)}
-          </span>{" "}
+          <span>{msg("recent.route", undefined, { from: name(t.from), to: name(t.to) })}</span>{" "}
           <span>· {sentAgo(t.at)}</span>
         </small>
       </span>
@@ -198,12 +198,12 @@ function Row({ t, done, to }: { t: MyTransfer; done: boolean; to: string }) {
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
             <path d="M5 12.5l4.5 4.5L19 7.5" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-          Arrived
+          {msg("pass.arrived")}
         </span>
       ) : (
         <span className="status wait">
           <span className="dot" aria-hidden="true" />
-          On the way
+          {msg("moving.title")}
         </span>
       )}
     </>

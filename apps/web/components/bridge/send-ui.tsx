@@ -23,6 +23,8 @@ import {
 import { friendlyAddressError, receiverRefusal } from "../../lib/address-family";
 import { coinDisplay } from "../../lib/coins";
 import { formatShortDate } from "../../lib/format-locale";
+import { t } from "../../lib/i18n";
+import { rich } from "../../lib/i18n/rich";
 import { canReadClipboard, readPastedAddress } from "../../lib/paste-address";
 import { looksLikePaymentLink, readPaymentLink } from "../../lib/payment-link";
 import { addressGroups, shortFigure, splitFigure } from "../../lib/send-format";
@@ -135,7 +137,7 @@ export const chainName = (c: string): string => CHAIN_NAMES[c as Chain] ?? c;
 /** "You send": the amount, with the coin it is in. */
 export function AmountField({
   id,
-  label = "You send",
+  label = t("send.youSend"),
   value,
   onChange,
   onBlur,
@@ -169,12 +171,14 @@ export function AmountField({
         {balance && (
           <p className="bal">
             <span>
-              Balance <span className="num">{balance.text}</span>
+              {rich("send.balance", {
+                amount: <span className="num">{balance.text}</span>,
+              })}
               {balance.onMax ? " ·" : ""}
             </span>
             {balance.onMax && (
               <button type="button" onClick={balance.onMax} disabled={disabled}>
-                Max
+                {t("send.max")}
               </button>
             )}
           </p>
@@ -254,15 +258,15 @@ export function supportsQrScan(
 export function cameraErrorMessage(err: unknown): string {
   const name = err instanceof Error ? err.name : "";
   if (name === "NotAllowedError" || name === "PermissionDeniedError") {
-    return "Camera access was blocked. Allow camera permission in your browser settings to scan a QR code.";
+    return t("camera.blocked");
   }
   if (name === "NotFoundError" || name === "DevicesNotFoundError") {
-    return "No camera was found on this device.";
+    return t("camera.none");
   }
   if (name === "NotReadableError") {
-    return "The camera is already in use by another app. Close it and try again.";
+    return t("camera.inUse");
   }
-  return "Could not open the camera. You can still paste the address instead.";
+  return t("camera.failed");
 }
 
 /** Stops every track on a camera MediaStream so the camera indicator turns off immediately. */
@@ -363,7 +367,7 @@ function QrScanButton({
           sheet.current?.showModal();
         }}
       >
-        Scan QR
+        {t("send.scanQr")}
       </button>
       {/* Closing it, by the button or Escape, stops the camera. */}
       <dialog
@@ -376,9 +380,9 @@ function QrScanButton({
         }}
       >
         <div className="sh">
-          <h2 id={titleId}>Scan address QR</h2>
+          <h2 id={titleId}>{t("send.scanQrTitle")}</h2>
           <button type="button" className="sm" onClick={() => sheet.current?.close()}>
-            Close
+            {t("send.close")}
           </button>
         </div>
         {camError ? (
@@ -542,7 +546,7 @@ export function AddressField({
             disabled={disabled}
             onClick={() => void paste()}
           >
-            Paste
+            {t("send.paste")}
           </button>
         )}
       </div>
@@ -585,7 +589,7 @@ export function AddressField({
 
 /** "They get about": an output, not a field. `value` null while it is being worked out. */
 export function TheyGet({
-  label = "They get about",
+  label = t("send.theyGetAbout"),
   value,
   coin = "USDC",
   pending = "…",
@@ -622,7 +626,7 @@ export function SendCta({
   onClick,
   disabled,
   busy,
-  foot = "Nothing is paid yet. Xebra never holds your money.",
+  foot = t("send.notPaidYet"),
   stick = true,
   type = "button",
 }: {
@@ -686,7 +690,7 @@ export function ReviewScreen({
   onBack,
   busy,
   payDisabled,
-  undo = "You cannot undo this after paying.",
+  undo = t("review.noUndo"),
   checks,
   children,
 }: {
@@ -717,16 +721,15 @@ export function ReviewScreen({
   const who = name ?? saved.name;
   // Only once this device's list has been read: before that nobody is new, only not looked up.
   const fresh = saved.ready && !saved.known;
-  const checked =
-    checks && fresh ? [...checks, "You have not sent to this address before."] : checks;
+  const checked = checks && fresh ? [...checks, t("review.neverSent")] : checks;
   return (
     <div className="xs-screen">
       {onBack && (
         <button type="button" className="back" onClick={onBack} disabled={busy}>
-          Back
+          {t("review.back")}
         </button>
       )}
-      <h1 className="screen-title">Review</h1>
+      <h1 className="screen-title">{t("review.title")}</h1>
       <div className="xs-plate">
         <div className="payee">
           <span className="av" aria-hidden="true">
@@ -735,7 +738,15 @@ export function ReviewScreen({
           <div className="to">
             <p>
               <small>
-                {who ? "To" : saved.known ? "To · sent before" : fresh ? "To · new address" : "To"}
+                {t(
+                  who
+                    ? "review.to"
+                    : saved.known
+                      ? "review.toSentBefore"
+                      : fresh
+                        ? "review.toNewAddress"
+                        : "review.to",
+                )}
               </small>
               <b>{who ?? short}</b>
             </p>
@@ -744,14 +755,10 @@ export function ReviewScreen({
           <p className="grp">
             <Grouped value={address} />
           </p>
-          {memo && (
-            <p className="memo-line">
-              Memo <b>{memo}</b>
-            </p>
-          )}
-          {fresh && <p className="caution">You have not sent here before. Check it with them.</p>}
+          {memo && <p className="memo-line">{rich("review.memo", { memo: <b>{memo}</b> })}</p>}
+          {fresh && <p className="caution">{t("review.neverSentHere")}</p>}
           <p className="route">
-            <span className="vh">From </span>
+            <span className="vh">{t("review.fromPrefix")}</span>
             <ChainLogo chain={from} />
             <span>{chainName(from)}</span>
             <svg
@@ -765,7 +772,7 @@ export function ReviewScreen({
             >
               <path d="M4 12h16M14 6l6 6-6 6" />
             </svg>
-            <span className="vh">to </span>
+            <span className="vh">{t("review.toPrefix")}</span>
             <ChainLogo chain={to} />
             <span>{chainName(to)}</span>
           </p>
@@ -779,7 +786,7 @@ export function ReviewScreen({
             </div>
           ))}
           <div className="row total">
-            <span>{receive.label ?? "They get about"}</span>
+            <span>{receive.label ?? t("send.theyGetAbout")}</span>
             <span>
               {receive.amount === null ? (
                 <b>…</b>
@@ -821,7 +828,7 @@ export function ReviewScreen({
         </div>
         {checked && checked.length > 0 && (
           <details className="more">
-            <summary>What we checked</summary>
+            <summary>{t("review.checked")}</summary>
             <ul>
               {checked.map((c, i) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: positional
@@ -843,17 +850,17 @@ function CopyAddress({ value }: { value: string }) {
       <button
         type="button"
         className="sm"
-        aria-label={said ?? "Copy address"}
+        aria-label={said ?? t("copy.address")}
         onClick={async () => {
           try {
             await navigator.clipboard.writeText(value);
-            say("Copied");
+            say(t("copy.copied"));
           } catch {
-            say("Could not copy");
+            say(t("copy.failed"));
           }
         }}
       >
-        {said ?? "Copy"}
+        {said ?? t("copy.copy")}
       </button>
       {/* A changed label is not spoken; this is. */}
       <Announce message={said} />
@@ -879,9 +886,9 @@ export function LeaveLine({ children }: { children: ReactNode }) {
 }
 
 export function MovingScreen({
-  title = "On the way",
+  title = t("moving.title"),
   lede,
-  steps = ["You approve", "It leaves", CHECK_STEP, "They get it"],
+  steps = [t("moving.approve"), t("moving.leaves"), CHECK_STEP, t("moving.receive")],
   done,
   nowLine,
   stuck,
@@ -902,7 +909,7 @@ export function MovingScreen({
       {lede && <p className="lede">{lede}</p>}
       <div className="xs-plate">
         <div className="road">
-          <ol className="stripes" aria-label="Progress">
+          <ol className="stripes" aria-label={t("moving.progress")}>
             {steps.map((s, i) => (
               <li
                 // biome-ignore lint/suspicious/noArrayIndexKey: positional
@@ -923,7 +930,7 @@ export function MovingScreen({
         {children}
         {stuck && (
           <details className="more">
-            <summary>If it gets stuck</summary>
+            <summary>{t("moving.stuck")}</summary>
             <ul>
               <li>{stuck}</li>
             </ul>
@@ -947,10 +954,9 @@ const Glyph = () => (
  * What Share sends, said before it is sent: a short message and a link to the transfer. The link
  * is a page that shows the amount and the receiver's address, so it is not for every group chat.
  */
-const SHARE_SENDS = "a short message and a link that shows the amount and the receiver's address";
-export const SHARE_NOTE = `Share sends ${SHARE_SENDS}.`;
+export const SHARE_NOTE = t("share.note");
 /** The button's name while it says "Share": it starts with the word on it. */
-export const SHARE_NAME = `Share: sends ${SHARE_SENDS}`;
+export const SHARE_NAME = t("share.name");
 
 /**
  * The Share button's words and its accessible name. Idle, the name carries what Share sends; once
@@ -960,14 +966,14 @@ export function shareButton(state: "copied" | "failed" | null): {
   text: string;
   name: string | undefined;
 } {
-  if (state === "copied") return { text: "Copied", name: undefined };
-  if (state === "failed") return { text: "Could not share", name: undefined };
-  return { text: "Share", name: SHARE_NAME };
+  if (state === "copied") return { text: t("copy.copied"), name: undefined };
+  if (state === "failed") return { text: t("share.failed"), name: undefined };
+  return { text: t("share.share"), name: SHARE_NAME };
 }
 
 /** Done: the boarding pass. */
 export function DonePass({
-  title = "It arrived",
+  title = t("pass.arrivedTitle"),
   from,
   to,
   address,
@@ -977,7 +983,7 @@ export function DonePass({
   date,
   onAgain,
   actions,
-  stamp = "Arrived",
+  stamp = t("pass.arrived"),
   strip,
   share,
   details,
@@ -1007,8 +1013,16 @@ export function DonePass({
   const [shared, flashShared] = useFlash<"copied" | "failed">();
   // A name saved for this receiver on this device: the pass speaks of them by it.
   const who = useSavedReceiver(to, address).name;
-  const heading = who && title === "It arrived" ? `${who} got it` : title;
-  const gotLabel = got ? (got.label ?? "They got").replace(/^They\b/, who ?? "They") : "";
+  const heading =
+    who && title === t("pass.arrivedTitle") ? t("pass.nameGotIt", undefined, { name: who }) : title;
+  // A label the caller wrote keeps its words, with the saved name in place of "They".
+  const gotLabel = !got
+    ? ""
+    : got.label !== undefined
+      ? got.label.replace(/^They\b/, who ?? "They")
+      : who
+        ? t("pass.nameGot", undefined, { name: who })
+        : t("pass.theyGot");
   const doShare = async () => {
     if (!share) return;
     const data = { text: share.text, ...(share.url ? { url: share.url } : {}) };
@@ -1031,7 +1045,7 @@ export function DonePass({
       <div className="pass">
         <div className="top">
           <div className="kind">
-            <span>Boarding pass</span>
+            <span>{t("pass.boardingPass")}</span>
             <span>
               {address
                 ? `${who ? `${who} · ` : ""}${address.slice(0, 4)}…${address.slice(-4)}`
@@ -1042,15 +1056,15 @@ export function DonePass({
             <div className="leg">
               <ChainLogo chain={from} />
               <b>{chainName(from)}</b>
-              <small>From</small>
+              <small>{t("pass.from")}</small>
             </div>
             <div className="path" aria-hidden="true">
               <Glyph />
             </div>
             <div className="leg">
               {to ? <ChainLogo chain={to} /> : <span className="lg" aria-hidden="true" />}
-              <b>{to ? chainName(to) : "Not recorded"}</b>
-              <small>To</small>
+              <b>{to ? chainName(to) : t("pass.notRecorded")}</b>
+              <small>{t("review.to")}</small>
             </div>
           </div>
           <div className="got">
@@ -1070,9 +1084,9 @@ export function DonePass({
           <dl className="strip">
             {(
               strip ?? [
-                { label: "You paid", value: paid ?? "—" },
-                { label: "Fees", value: fees ?? "—" },
-                { label: "Date", value: date },
+                { label: t("pass.youPaid"), value: paid ?? "—" },
+                { label: t("pass.fees"), value: fees ?? "—" },
+                { label: t("pass.date"), value: date },
               ]
             ).map((r) => (
               <div key={r.label}>
@@ -1084,7 +1098,7 @@ export function DonePass({
           {address && (
             <div className="to">
               <div className="to-head">
-                <small>To</small>
+                <small>{t("review.to")}</small>
                 <CopyAddress value={address} />
               </div>
               <p className="grp">
@@ -1107,7 +1121,7 @@ export function DonePass({
             {actions ??
               (onAgain && (
                 <button type="button" className="primary" onClick={onAgain}>
-                  Send again
+                  {t("pass.sendAgain")}
                 </button>
               ))}
             {share && (
@@ -1125,7 +1139,11 @@ export function DonePass({
           {share && (
             <Announce
               message={
-                shared === "copied" ? "Copied" : shared === "failed" ? "Could not share" : null
+                shared === "copied"
+                  ? t("copy.copied")
+                  : shared === "failed"
+                    ? t("share.failed")
+                    : null
               }
             />
           )}
