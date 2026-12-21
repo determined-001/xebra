@@ -16,6 +16,7 @@ use soroban_sdk::{
     panic_with_error, symbol_short, token, Address, Bytes, BytesN, Env, Event as _, IntoVal,
     String, Symbol, TryFromVal, Val,
 };
+use std::vec;
 use std::vec::Vec;
 use xebra_arrival_adapter::DefindexAdapter;
 use xebra_arrival_mock_vault::{MockVault, MockVaultClient};
@@ -93,6 +94,7 @@ pub enum Mode {
     PullsThenPanics,
     TakesNothing,
     TakesHalf,
+    GivesHalfBack,
     TakesTooMuch,
     TakesTwice,
     SendsElsewhere,
@@ -138,6 +140,10 @@ impl BadAdapter {
             }
             Mode::TakesNothing => {}
             Mode::TakesHalf => usdc.transfer(&from, &this, &(amount / 2)),
+            Mode::GivesHalfBack => {
+                usdc.transfer(&from, &this, &amount);
+                usdc.transfer(&this, &from, &(amount / 2));
+            }
             Mode::TakesTooMuch => usdc.transfer(&from, &this, &(amount + 1)),
             Mode::TakesTwice => {
                 usdc.transfer(&from, &this, &amount);
@@ -181,8 +187,7 @@ fn strkey(a: &Address) -> Vec<u8> {
 }
 
 const XLM: i64 = 10_000_000;
-/// 100 USDC as burned (6 decimals) and as minted on Stellar (7).
-const BURNED: u128 = 100_000_000;
+/// The default message burns 100 USDC (6 decimals), which mints as this (7 decimals).
 const MINTED: i128 = 1_000_000_000;
 const FEE: i128 = 1_000_000;
 const CAP: i128 = 10_000_000_000;
@@ -512,6 +517,7 @@ fn a_vault_or_adapter_that_fails_in_any_way_delivers_plain_usdc() {
         Mode::Panics,
         Mode::Errors,
         Mode::PullsThenPanics,
+        Mode::TakesHalf,
         Mode::TakesTooMuch,
         Mode::TakesTwice,
         Mode::SendsElsewhere,
@@ -554,15 +560,15 @@ fn an_adapter_that_is_not_one_delivers_plain_usdc() {
 }
 
 #[test]
-fn an_adapter_that_takes_only_part_leaves_nothing_behind() {
+fn usdc_an_adapter_gives_back_goes_on_to_the_beneficiary() {
     let w = World::new();
     let to = w.account(true);
-    let adapter = w.bad_adapter(Mode::TakesHalf);
+    let adapter = w.bad_adapter(Mode::GivesHalfBack);
     let got = w.arrive(&w.message(&w.deposit_hook(&to, &adapter, 0, FEE)));
     let net = MINTED - FEE;
     assert_eq!(got, Ok(receipt(DEPOSITED, MINTED, FEE, 1)));
-    assert_eq!(w.balance(&adapter), net / 2);
-    assert_eq!(w.balance(&to), net - net / 2);
+    assert_eq!(w.balance(&adapter), net - net / 2);
+    assert_eq!(w.balance(&to), net / 2);
     assert_eq!(w.balance(&w.arrival.address), 0);
 }
 
@@ -780,38 +786,46 @@ fn a_bad_attestation_is_refused() {
 // A submitter cannot choose the outcome, and the beneficiary has a way out
 // ---------------------------------------------------------------------------
 
+/// Submits `arrive` and survives the SDK test harness, which panics rather than returning when the
+/// budget runs out. The budget is lifted again before returning, so state can be read.
+fn arrive_on_a_budget(w: &World, message: &Bytes) {
+    let attestation = w.ok();
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _ = w.arrival.try_arrive(message, &attestation);
+    }));
+    w.env.cost_estimate().budget().reset_unlimited();
+}
+
 #[test]
 fn starving_the_transaction_fails_it_whole_and_never_forces_the_fallback() {
     let mut deposited = 0;
     let mut failed = 0;
-    for step in 1..60u64 {
+    for step in 1..80u64 {
         let w = World::new();
         let to = w.account(true);
         let message = w.message(&w.deposit_hook(&to, &w.adapter, 0, FEE));
-        let attestation = w.ok();
         w.env
             .cost_estimate()
             .budget()
             .reset_limits(step * 100_000, 100_000_000);
-        let res = w.arrival.try_arrive(&message, &attestation);
-        w.env.cost_estimate().budget().reset_unlimited();
-        match res {
-            Ok(r) => {
-                assert_eq!(r.unwrap().outcome, DEPOSITED, "budget step {step}");
-                deposited += 1;
-            }
-            Err(_) => {
-                assert!(!w.nonce_used([7; 32]), "budget step {step}");
-                assert_eq!(w.balance(&to), 0, "budget step {step}");
-                failed += 1;
-            }
+        arrive_on_a_budget(&w, &message);
+
+        // Either the whole deposit happened or nothing did. Never plain USDC.
+        assert_eq!(w.balance(&to), 0, "budget step {step}");
+        w.assert_empty();
+        if w.nonce_used([7; 32]) {
+            assert_eq!(w.vault.balance(&to), MINTED - FEE, "budget step {step}");
+            deposited += 1;
+        } else {
+            assert_eq!(w.vault.total_supply(), 0, "budget step {step}");
+            failed += 1;
         }
     }
     assert!(deposited > 0 && failed > 0, "{deposited} / {failed}");
 }
 
 #[test]
-fn an_adapter_that_cannot_be_run_can_be_skipped_by_the_beneficiary_only() {
+fn an_adapter_that_cannot_be_run_blocks_arrive_and_a_stranger_cannot_skip_it() {
     let w = World::new();
     let to = w.account(true);
     let adapter = w.bad_adapter(Mode::BurnsBudget);
@@ -819,12 +833,9 @@ fn an_adapter_that_cannot_be_run_can_be_skipped_by_the_beneficiary_only() {
     let attestation = w.ok();
 
     // Running out of budget cannot be caught, so there is no fallback: the whole call fails.
-    assert!(w.arrival.try_arrive(&message, &attestation).is_err());
-    w.env.cost_estimate().budget().reset_default();
+    arrive_on_a_budget(&w, &message);
     assert!(!w.nonce_used([7; 32]));
-
-    // Nobody else may skip the deposit.
-    assert!(w.arrival.try_arrive_plain(&message, &attestation).is_err());
+    assert_eq!(w.balance(&to), 0);
 
     let stranger = Address::generate(&w.env);
     w.env.mock_auths(&[MockAuth {
@@ -949,6 +960,7 @@ fn any_mode() -> impl Strategy<Value = Mode> {
         Just(Mode::PullsThenPanics),
         Just(Mode::TakesNothing),
         Just(Mode::TakesHalf),
+        Just(Mode::GivesHalfBack),
         Just(Mode::TakesTooMuch),
         Just(Mode::TakesTwice),
         Just(Mode::SendsElsewhere),

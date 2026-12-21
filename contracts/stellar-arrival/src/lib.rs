@@ -1,4 +1,28 @@
 //! XebraArrival: receives a CCTP V2 transfer on Stellar and acts on it in the same transaction.
+//!
+//! A burn on another chain names this contract as both `mintRecipient` and `destinationCaller`, so
+//! nobody else can complete it. [`XebraArrival::arrive`] is that completion, and anyone may submit
+//! it: everything that decides where the money goes is in the hook the user signed on the source
+//! chain (see `parse.rs`) and Circle attested. In one transaction it
+//!
+//! 1. checks the message, and calls Circle's MessageTransmitter, which mints USDC here;
+//! 2. pays the fee named in the hook;
+//! 3. if the hook asks for it, lets the hook's adapter pull the rest and deposit it for the
+//!    beneficiary, inside a `try` that rolls back on any failure;
+//! 4. sends the beneficiary whatever USDC is still here.
+//!
+//! **CCTP has no refund.** A burn that names this contract can only ever be completed here, so a
+//! revert means "not delivered yet", never "money returned". The rule that follows: after the
+//! mint, the one reason to revert is that the beneficiary cannot receive USDC. That revert undoes
+//! the mint too, and the same message can be submitted again once they can.
+//!
+//! What a `try` cannot catch is a transaction that runs out of budget or footprint. A submitter
+//! therefore cannot force the fallback by starving the call, but an adapter that is too expensive
+//! to ever run would block the transfer. [`XebraArrival::arrive_plain`] is the way out: the
+//! beneficiary, and only they, can skip the deposit.
+//!
+//! No upgrade and no settings. The contract holds nothing between transactions; `rescue` returns
+//! what somebody sent here by mistake. No call by a user extends the contract's own TTL.
 #![no_std]
 
 mod parse;
@@ -11,9 +35,27 @@ mod test;
 mod testkit;
 
 use soroban_sdk::{
-    contract, contractclient, contracterror, contractevent, contractimpl, contracttype, Address,
-    Bytes, BytesN, Env, Symbol,
+    address_payload::AddressPayload,
+    auth::{ContractContext, InvokerContractAuthEntry, SubContractInvocation},
+    contract, contractclient, contracterror, contractevent, contractimpl, contracttype,
+    panic_with_error, symbol_short, token, vec, Address, Bytes, BytesN, Env, IntoVal, MuxedAddress,
+    Symbol,
 };
+
+use parse::{parse_hook, parse_message, Action, Kind};
+
+/// The most the hook's fee may be, as a divisor of the amount minted: a tenth, the same bound the
+/// outbound wrapper puts on Circle's fee. A larger figure is a mistake, and no fee is taken.
+const FEE_CAP_DIVISOR: i128 = 10;
+
+const DEPOSITED: Symbol = symbol_short!("deposited");
+const DELIVERED: Symbol = symbol_short!("delivered");
+const FALLBACK: Symbol = symbol_short!("fallback");
+
+#[contracttype]
+pub enum DataKey {
+    Config,
+}
 
 /// Circle's MessageTransmitter. It refuses any caller but the `destinationCaller` a message names,
 /// and calls TokenMessengerMinter, which mints to the message's `mintRecipient`.
@@ -33,6 +75,33 @@ pub trait Adapter {
         amount: i128,
         min_shares: i128,
     ) -> i128;
+}
+
+#[contracterror]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
+#[repr(u32)]
+pub enum Error {
+    /// The message is shorter than a CCTP V2 burn message.
+    BadMessage = 1,
+    /// Message or burn body version is not CCTP V2.
+    WrongVersion = 2,
+    /// The message is not addressed to Circle's TokenMessengerMinter.
+    WrongRecipient = 3,
+    /// The burn does not mint to this contract.
+    WrongMintRecipient = 4,
+    /// Another account is named as the only one allowed to complete the message.
+    WrongDestinationCaller = 5,
+    /// The message is for another chain.
+    WrongDestinationDomain = 6,
+    /// The hook does not hold a beneficiary address.
+    BadHook = 7,
+    /// The beneficiary is an address that can never be paid.
+    BadBeneficiary = 8,
+    /// The beneficiary cannot receive USDC yet (no account or trustline). Nothing was minted:
+    /// add the trustline and submit the same message again.
+    CannotReceive = 9,
+    /// Refused at deploy: a negative cap, or a Circle or fee address that cannot work.
+    BadConfig = 10,
 }
 
 #[contracttype]
@@ -97,55 +166,194 @@ pub struct XebraArrival;
 #[contractimpl]
 impl XebraArrival {
     pub fn __constructor(
-        _env: Env,
-        _admin: Address,
-        _fee_recipient: Address,
-        _usdc: Address,
-        _message_transmitter: Address,
-        _token_messenger_minter: Address,
-        _max_action: i128,
+        env: Env,
+        admin: Address,
+        fee_recipient: Address,
+        usdc: Address,
+        message_transmitter: Address,
+        token_messenger_minter: Address,
+        max_action: i128,
     ) {
-        todo!()
+        if max_action < 0 || fee_recipient == env.current_contract_address() {
+            panic_with_error!(&env, Error::BadConfig);
+        }
+        contract_id(&env, &token_messenger_minter);
+        env.storage().instance().set(
+            &DataKey::Config,
+            &Config {
+                admin,
+                fee_recipient,
+                usdc,
+                message_transmitter,
+                token_messenger_minter,
+                max_action,
+            },
+        );
     }
 
-    pub fn arrive(_env: Env, _message: Bytes, _attestation: Bytes) -> Result<Receipt, Error> {
-        todo!()
+    /// Completes a transfer. No signature is needed from anyone.
+    ///
+    /// Fails, minting nothing, if the message is not for this contract, is already completed, or
+    /// the beneficiary cannot receive USDC ([`Error::CannotReceive`]).
+    pub fn arrive(env: Env, message: Bytes, attestation: Bytes) -> Result<Receipt, Error> {
+        complete(&env, message, attestation, false)
     }
 
-    pub fn arrive_plain(_env: Env, _message: Bytes, _attestation: Bytes) -> Result<Receipt, Error> {
-        todo!()
+    /// The same, but the deposit is skipped and the USDC delivered as it is. Needs the
+    /// beneficiary's signature: nobody else can make that choice for them.
+    pub fn arrive_plain(env: Env, message: Bytes, attestation: Bytes) -> Result<Receipt, Error> {
+        complete(&env, message, attestation, true)
     }
 
-    pub fn rescue(_env: Env, _token: Address, _to: Address, _amount: i128) {
-        todo!()
+    /// Returns a token that somebody sent to this contract by mistake. An arrival is atomic, so
+    /// nothing held here between transactions belongs to a transfer in flight. Admin only.
+    pub fn rescue(env: Env, token: Address, to: Address, amount: i128) {
+        Self::config(env.clone()).admin.require_auth();
+        token::Client::new(&env, &token).transfer(&env.current_contract_address(), &to, &amount);
+        Rescued { token, to, amount }.publish(&env);
     }
 
-    pub fn config(_env: Env) -> Config {
-        todo!()
+    pub fn config(env: Env) -> Config {
+        env.storage()
+            .instance()
+            .get(&DataKey::Config)
+            .expect("set at deploy")
     }
 }
 
-#[contracterror]
-#[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
-#[repr(u32)]
-pub enum Error {
-    /// The message is shorter than a CCTP V2 burn message.
-    BadMessage = 1,
-    /// Message or burn body version is not CCTP V2.
-    WrongVersion = 2,
-    /// The message is not addressed to Circle's TokenMessengerMinter.
-    WrongRecipient = 3,
-    /// The burn does not mint to this contract.
-    WrongMintRecipient = 4,
-    /// Another account is named as the only one allowed to complete the message.
-    WrongDestinationCaller = 5,
-    /// The message is for another chain.
-    WrongDestinationDomain = 6,
-    /// The hook does not hold a beneficiary address.
-    BadHook = 7,
-    /// The beneficiary is an address that can never be paid.
-    BadBeneficiary = 8,
-    /// The beneficiary cannot receive USDC yet (no account or trustline). Nothing was minted:
-    /// add the trustline and submit the same message again.
-    CannotReceive = 9,
+fn complete(env: &Env, message: Bytes, attestation: Bytes, plain: bool) -> Result<Receipt, Error> {
+    let config = XebraArrival::config(env.clone());
+    let this = env.current_contract_address();
+
+    // Everything that can refuse the message is read before anything is minted.
+    let parsed = parse_message(
+        env,
+        &message,
+        &contract_id(env, &this),
+        &contract_id(env, &config.token_messenger_minter),
+    )?;
+    let hook = parse_hook(env, &parsed.hook)?;
+    let beneficiary = MuxedAddress::from_string_bytes(&hook.strkey);
+    let to = beneficiary.address();
+    if to == this || to == config.usdc {
+        return Err(Error::BadBeneficiary);
+    }
+    if plain {
+        to.require_auth();
+    }
+
+    // What arrived is what the balance grew by, so strays are never swept into a delivery.
+    let usdc = token::Client::new(env, &config.usdc);
+    let before = usdc.balance(&this);
+    MessageTransmitterClient::new(env, &config.message_transmitter).receive_message(
+        &this,
+        &message,
+        &attestation,
+    );
+    let amount = usdc.balance(&this) - before;
+
+    // ---- From here on, nothing may fail except the final delivery. ----
+
+    let fee = pay_fee(env, &usdc, &config, hook.action.as_ref(), amount);
+    let net = amount - fee;
+
+    let mut outcome = DELIVERED;
+    let mut shares = 0;
+    let mut adapter = None;
+    if let Some(action) = hook.action.filter(|a| a.kind == Kind::Deposit) {
+        let address = AddressPayload::ContractIdHash(action.adapter).to_address(env);
+        outcome = FALLBACK;
+        // An M address is a memo on somebody else's account (usually an exchange): shares sent
+        // there would be lost to the person meant to have them.
+        if !plain && beneficiary.id().is_none() && net > 0 && net <= config.max_action {
+            let reported = try_deposit(env, &config.usdc, &address, &to, net, action.min_shares);
+            // Judged by the money, not by the answer: an adapter that took nothing deposited
+            // nothing, whatever it returned.
+            if usdc.balance(&this) - before < net {
+                outcome = DEPOSITED;
+                shares = reported;
+            }
+        }
+        adapter = Some(address);
+    }
+
+    let left = usdc.balance(&this) - before;
+    if left > 0 && !matches!(usdc.try_transfer(&this, &beneficiary, &left), Ok(Ok(()))) {
+        return Err(Error::CannotReceive);
+    }
+
+    Arrived {
+        beneficiary: to,
+        nonce: parsed.nonce,
+        outcome: outcome.clone(),
+        amount,
+        fee,
+        shares,
+        source_domain: parsed.source_domain,
+        adapter,
+    }
+    .publish(env);
+
+    Ok(Receipt {
+        outcome,
+        amount,
+        fee,
+        shares,
+    })
+}
+
+/// Pays the hook's fee and returns what was paid: nothing if there is none, if it is more than a
+/// tenth of the amount, or if the transfer to the fee recipient fails.
+fn pay_fee(
+    env: &Env,
+    usdc: &token::Client,
+    config: &Config,
+    action: Option<&Action>,
+    amount: i128,
+) -> i128 {
+    let fee = action.map_or(0, |a| a.fee);
+    if fee <= 0 || fee > amount / FEE_CAP_DIVISOR {
+        return 0;
+    }
+    let this = env.current_contract_address();
+    match usdc.try_transfer(&this, &config.fee_recipient, &fee) {
+        Ok(Ok(())) => fee,
+        _ => 0,
+    }
+}
+
+/// Lets `adapter` pull exactly `amount` from this contract, once, and asks it to deposit it. Any
+/// failure inside rolls the pull back. Returns the shares it reports, or 0.
+fn try_deposit(
+    env: &Env,
+    usdc: &Address,
+    adapter: &Address,
+    beneficiary: &Address,
+    amount: i128,
+    min_shares: i128,
+) -> i128 {
+    let this = env.current_contract_address();
+    // Covers the next contract call only, so nothing may be called between these two.
+    env.authorize_as_current_contract(vec![
+        env,
+        InvokerContractAuthEntry::Contract(SubContractInvocation {
+            context: ContractContext {
+                contract: usdc.clone(),
+                fn_name: symbol_short!("transfer"),
+                args: (this.clone(), adapter.clone(), amount).into_val(env),
+            },
+            sub_invocations: vec![env],
+        }),
+    ]);
+    match AdapterClient::new(env, adapter).try_deposit(&this, beneficiary, &amount, &min_shares) {
+        Ok(Ok(shares)) => shares,
+        _ => 0,
+    }
+}
+
+fn contract_id(env: &Env, address: &Address) -> BytesN<32> {
+    match address.to_payload() {
+        Some(AddressPayload::ContractIdHash(id)) => id,
+        _ => panic_with_error!(env, Error::BadConfig),
+    }
 }
