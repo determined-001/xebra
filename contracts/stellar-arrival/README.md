@@ -132,6 +132,12 @@ Wasm sha256, equal to a build of this directory: arrival
 | CPU budget capped: whole transaction fails, no fallback | same | `e6922a27ba1c77de19f0dbc454a06da70b1eb2e12b6809409fbbe6aff155ab99` |
 | Then submitted honestly: deposited | same | `b508e50573d6e66a59845065f258f20f50144c1a2368fe60fea336b10171f1cd` |
 
+| Unreadable action bytes (one byte too long): plain USDC, no fee | `0xe37739ca0cba123f9f1f09c3520f2a56d313ea62c9beaed7c3ee682c521cf230` | `7f34c1d4b74c29d58b7030b0e932e29f3bcf9f206ba592fa4a119cfb0634c62f` |
+| A 5 USDC fee signed on a 1 USDC burn: fee not taken, plain USDC | `0x5fe990b551b9b320a5d605bb08ffb0264ac7720b70a046ec58f0db34361a79e9` | `9cbd4de9565fd259ddc484b00c06e975e7c61596094094a5edc11f4bf0a3e251` |
+
+**Shown by tests only, not on chain:** an amount over `max_action` or with the deposit switched off, a
+fee transfer that fails, a muxed (`M`) beneficiary, `rescue`, and the hostile adapters.
+
 The arrival contract's USDC and share balances were read back as zero after the runs.
 
 ## Run it again
