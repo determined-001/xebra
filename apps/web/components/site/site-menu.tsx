@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef } from "react";
+import { t } from "../../lib/i18n";
 import { cn } from "../ui/cn";
 import { NAV_SM } from "./nav-classes";
 import { ThemeSwitch } from "./theme-switch";
@@ -62,8 +63,8 @@ export function SiteMenu({
           <i />
           <i />
         </span>
-        <span className="site-menu-open">Menu</span>
-        <span className="site-menu-shut">Close</span>
+        <span className="site-menu-open">{t("menu.open")}</span>
+        <span className="site-menu-shut">{t("menu.close")}</span>
       </summary>
       <div className="site-drop">
         <ul>
@@ -82,7 +83,7 @@ export function SiteMenu({
         </ul>
         {themer && (
           <div className="site-themer">
-            <span>Theme</span>
+            <span>{t("theme.label")}</span>
             <ThemeSwitch />
           </div>
         )}
