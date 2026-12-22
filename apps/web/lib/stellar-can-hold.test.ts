@@ -91,6 +91,74 @@ describe("canHold: STELLAR_USDT0", () => {
   });
 });
 
+describe("canHold: per-coin recipient table (including lookalike and cross-coin issuers)", () => {
+  const LOOKALIKE_ISSUER = "GDFAKEISSUERLOOKALIKELOOKALIKELOOKALIKELOOKALIKELOOKALIK";
+  const cases = [
+    {
+      name: "USDC mainnet accepts exact Circle mainnet issuer",
+      target: STELLAR_USDC.mainnet,
+      held: [line("USDC", STELLAR_USDC.mainnet.issuer)],
+      expected: "yes" as const,
+      ok: true,
+    },
+    {
+      name: "USDC mainnet rejects Circle testnet issuer",
+      target: STELLAR_USDC.mainnet,
+      held: [line("USDC", STELLAR_USDC.testnet.issuer)],
+      expected: "no-trustline" as const,
+      ok: false,
+    },
+    {
+      name: "USDC mainnet rejects lookalike USDC issuer",
+      target: STELLAR_USDC.mainnet,
+      held: [line("USDC", LOOKALIKE_ISSUER)],
+      expected: "no-trustline" as const,
+      ok: false,
+    },
+    {
+      name: "USDC mainnet rejects account with only USDT0 trustline",
+      target: STELLAR_USDC.mainnet,
+      held: [line("USDT0", STELLAR_USDT0.mainnet.issuer, { asset_type: "credit_alphanum12" })],
+      expected: "no-trustline" as const,
+      ok: false,
+    },
+    {
+      name: "USDT0 mainnet accepts exact USDT0 mainnet issuer",
+      target: STELLAR_USDT0.mainnet,
+      held: [line("USDT0", STELLAR_USDT0.mainnet.issuer, { asset_type: "credit_alphanum12" })],
+      expected: "yes" as const,
+      ok: true,
+    },
+    {
+      name: "USDT0 mainnet rejects account with only USDC trustline",
+      target: STELLAR_USDT0.mainnet,
+      held: [line("USDC", STELLAR_USDC.mainnet.issuer)],
+      expected: "no-trustline" as const,
+      ok: false,
+    },
+    {
+      name: "USDT0 mainnet rejects lookalike USDT0 issuer",
+      target: STELLAR_USDT0.mainnet,
+      held: [line("USDT0", LOOKALIKE_ISSUER, { asset_type: "credit_alphanum12" })],
+      expected: "no-trustline" as const,
+      ok: false,
+    },
+    {
+      name: "USDT0 mainnet rejects lookalike USDT code even from the real issuer",
+      target: STELLAR_USDT0.mainnet,
+      held: [line("USDT", STELLAR_USDT0.mainnet.issuer)],
+      expected: "no-trustline" as const,
+      ok: false,
+    },
+  ];
+
+  it.each(cases)("$name", ({ target, held, expected, ok }) => {
+    const holdings = canHold(account(...held), [target]);
+    expect(holdings.tokens[target.code]).toBe(expected);
+    expect(receiveVerdict(holdings, target.code).ok).toBe(ok);
+  });
+});
+
 describe("receiveVerdict", () => {
   it("blocks an inactive account and says so plainly", () => {
     const v = receiveVerdict(canHold(null, [USDC]), "USDC");
