@@ -347,4 +347,15 @@ export const fr = {
   "receipt.finish": "Terminez-le vous-même",
   "receipt.retry": "Réessayer",
   "receipt.details": "Détails",
+  "veil.which": "Quel solde Veil envoyer",
+  "veil.walletBalance": "Solde du portefeuille",
+  "veil.spendingAccount": "Compte de dépenses",
+  "veil.spendingDetail": "Votre adresse G…",
+  "veil.walletNote":
+    "Envoie les USDC détenus par l’adresse de votre portefeuille Veil (C…), affichés dans Veil comme fonds de votre portefeuille de contrat.",
+  "veil.addressLabel": "Votre adresse de dépenses",
+  "veil.checking": "Vérification de ce compte…",
+  "veil.holds": "Ce compte détient {holds} USDC. Ce navigateur retient l’adresse.",
+  "veil.howTo":
+    "Dans Veil, ouvrez Receive et copiez l’adresse de dépenses (Spending). Elle commence par G. Ce navigateur la retient.",
 } as const satisfies MessageCatalog;

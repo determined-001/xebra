@@ -333,6 +333,17 @@ export const en = {
   "receipt.finish": "Finish it yourself",
   "receipt.retry": "Try again",
   "receipt.details": "Details",
+  "veil.which": "Which Veil balance to send",
+  "veil.walletBalance": "Wallet balance",
+  "veil.spendingAccount": "Spending account",
+  "veil.spendingDetail": "Your G… address",
+  "veil.walletNote":
+    "Sends the USDC held by your Veil wallet address (C…), shown in Veil as funds in your contract wallet.",
+  "veil.addressLabel": "Your spending address",
+  "veil.checking": "Checking that account…",
+  "veil.holds": "That account holds {holds} USDC. This browser remembers the address.",
+  "veil.howTo":
+    "In Veil, open Receive and copy the Spending address. It starts with G. This browser remembers it.",
 } as const;
 
 export type MessageKey = keyof typeof en;

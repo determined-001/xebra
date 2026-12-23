@@ -343,4 +343,15 @@ export const ptBR = {
   "receipt.finish": "Conclua você mesmo",
   "receipt.retry": "Tentar de novo",
   "receipt.details": "Detalhes",
+  "veil.which": "Qual saldo do Veil enviar",
+  "veil.walletBalance": "Saldo da carteira",
+  "veil.spendingAccount": "Conta de gastos",
+  "veil.spendingDetail": "Seu endereço G…",
+  "veil.walletNote":
+    "Envia o USDC do endereço da sua carteira Veil (C…), que o Veil mostra como fundos na sua carteira de contrato.",
+  "veil.addressLabel": "Seu endereço de gastos",
+  "veil.checking": "Verificando essa conta…",
+  "veil.holds": "Essa conta tem {holds} USDC. Este navegador lembra o endereço.",
+  "veil.howTo":
+    "No Veil, abra Receive e copie o endereço de gastos (Spending). Ele começa com G. Este navegador lembra dele.",
 } as const satisfies MessageCatalog;

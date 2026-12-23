@@ -344,4 +344,15 @@ export const ru = {
   "receipt.finish": "Завершите его сами",
   "receipt.retry": "Попробовать снова",
   "receipt.details": "Подробности",
+  "veil.which": "Какой баланс Veil отправить",
+  "veil.walletBalance": "Баланс кошелька",
+  "veil.spendingAccount": "Расходный счёт",
+  "veil.spendingDetail": "Ваш адрес G…",
+  "veil.walletNote":
+    "Отправляет USDC с адреса вашего кошелька Veil (C…); в Veil они показаны как средства в контрактном кошельке.",
+  "veil.addressLabel": "Ваш расходный адрес",
+  "veil.checking": "Проверяем этот счёт…",
+  "veil.holds": "На этом счёте {holds} USDC. Этот браузер запоминает адрес.",
+  "veil.howTo":
+    "В Veil откройте Receive и скопируйте расходный адрес (Spending). Он начинается с G. Этот браузер его запоминает.",
 } as const satisfies MessageCatalog;

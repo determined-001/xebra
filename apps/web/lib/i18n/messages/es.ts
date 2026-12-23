@@ -344,4 +344,15 @@ export const es = {
   "receipt.finish": "Termínala tú mismo",
   "receipt.retry": "Intentar de nuevo",
   "receipt.details": "Detalles",
+  "veil.which": "Qué saldo de Veil enviar",
+  "veil.walletBalance": "Saldo de la billetera",
+  "veil.spendingAccount": "Cuenta de gastos",
+  "veil.spendingDetail": "Tu dirección G…",
+  "veil.walletNote":
+    "Envía el USDC de la dirección de tu billetera Veil (C…), que Veil muestra como fondos en tu billetera de contrato.",
+  "veil.addressLabel": "Tu dirección de gastos",
+  "veil.checking": "Revisando esa cuenta…",
+  "veil.holds": "Esa cuenta tiene {holds} USDC. Este navegador recuerda la dirección.",
+  "veil.howTo":
+    "En Veil, abre Receive y copia la dirección de gastos (Spending). Empieza con G. Este navegador la recuerda.",
 } as const satisfies MessageCatalog;
